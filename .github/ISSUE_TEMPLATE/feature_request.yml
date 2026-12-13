@@ -1,0 +1,22 @@
+name: Improvement
+description: Propose a change or a new capability
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What would this improve for the claims handler, the operator or the evals?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: How will we know it works?
+      description: Which test, eval metric or trace would show it.
