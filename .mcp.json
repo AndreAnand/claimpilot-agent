@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "claims": {
+      "type": "http",
+      "url": "${CLAIMS_MCP_URL:-http://localhost:8080/mcp}",
+      "headers": { "Authorization": "Bearer ${MCP_AUTH_TOKEN:-mcp-local-only}" }
+    },
+    "warehouse": {
+      "type": "http",
+      "url": "${WAREHOUSE_MCP_URL:-http://localhost:5000/mcp}"
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    }
+  }
+}

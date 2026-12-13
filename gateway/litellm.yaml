@@ -1,0 +1,31 @@
+# LiteLLM gateway: the only place that knows which model and which provider the copilot uses.
+# The agent calls model names ("triage-writer"), never providers. To move to an EU-hosted endpoint
+# (e.g. a cloud provider's Claude deployment), change litellm_params here: no code change.
+model_list:
+  - model_name: triage-writer                 # demo quality
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      max_tokens: 1800
+  - model_name: triage-writer-fast            # development / fallback: cheaper and faster
+    litellm_params:
+      model: anthropic/claude-haiku-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      max_tokens: 1800
+  - model_name: triage-writer-mock            # no key needed: tests the gateway path; the guard rejects it
+    litellm_params:
+      model: openai/mock-model
+      api_key: not-used
+      mock_response: "## Recommended next step\n**Approve**: recommend immediate payment."
+
+router_settings:
+  num_retries: 2
+  timeout: 90
+  fallbacks:
+    - triage-writer: ["triage-writer-fast"]
+
+litellm_settings:
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

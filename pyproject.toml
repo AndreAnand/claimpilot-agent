@@ -1,0 +1,33 @@
+[project]
+name = "claimpilot-agent"
+version = "0.2.0"
+description = "Stage 3 (Build) of the ClaimPilot FDE showcase: claims-triage copilot (MCP + rules + Claude via LiteLLM + guardrails)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastmcp>=3.0",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "openai>=1.40",
+  "markdown>=3.6",
+  "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/claimpilot_agent"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
