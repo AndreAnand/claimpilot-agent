@@ -16,6 +16,7 @@ from fastmcp.client.auth import BearerAuth
 from fastmcp.exceptions import ToolError
 
 from .config import Settings
+from .tracing import span
 
 ClientFactory = Callable[[], Client]
 
@@ -73,15 +74,29 @@ def client_factories(s: Settings) -> tuple[ClientFactory, ClientFactory]:
             lambda: Client(s.warehouse_mcp_url, timeout=30))
 
 
+async def _call(client: Client, server: str, tool: str, args: dict):
+    """One MCP tool call = one TOOL span (IDs as input, outcome as attributes; no payloads)."""
+    with span(f"{server}.{tool}", "TOOL", **{"tool.name": tool, "mcp.server": server,
+                                              "input.value": str(args)}) as s:
+        try:
+            result = await client.call_tool(tool, args)
+            s.set_attribute("tool.outcome", "ok")
+            return result
+        except ToolError as e:
+            s.set_attribute("tool.outcome", "error")
+            s.set_attribute("tool.error", str(e)[:200])
+            raise
+
+
 async def gather(claim_id: str, claims: ClientFactory, warehouse: ClientFactory) -> Evidence:
     async with claims() as c:
-        claim = (await c.call_tool("get_claim", {"claim_id": claim_id})).structured_content
+        claim = (await _call(c, "claims", "get_claim", {"claim_id": claim_id})).structured_content
         ev = Evidence(claim=claim)
         ev.tool_calls.append("claims.get_claim")
         ev.add_source(f"Claim {claim_id} (claims system)")
 
         try:
-            ev.policy = (await c.call_tool("get_policy", {"policy_id": claim["policy_id"]})).structured_content
+            ev.policy = (await _call(c, "claims", "get_policy", {"policy_id": claim["policy_id"]})).structured_content
             ev.tool_calls.append("claims.get_policy")
             ev.add_source(f"Policy {claim['policy_id']} (claims system)")
         except ToolError as e:
@@ -89,7 +104,7 @@ async def gather(claim_id: str, claims: ClientFactory, warehouse: ClientFactory)
 
         if claim.get("garage_id"):
             try:
-                ev.garage = (await c.call_tool("get_garage", {"garage_id": claim["garage_id"]})).structured_content
+                ev.garage = (await _call(c, "claims", "get_garage", {"garage_id": claim["garage_id"]})).structured_content
                 ev.tool_calls.append("claims.get_garage")
                 ev.add_source(f"Garage {claim['garage_id']} (claims system)")
             except ToolError as e:
@@ -97,7 +112,7 @@ async def gather(claim_id: str, claims: ClientFactory, warehouse: ClientFactory)
 
         if "devis_garage.pdf" in claim.get("attachments", []):
             try:
-                ev.quote = (await c.call_tool("read_attachment_text",
+                ev.quote = (await _call(c, "claims", "read_attachment_text",
                                               {"claim_id": claim_id, "name": "devis_garage.pdf"})).structured_content
                 ev.tool_calls.append("claims.read_attachment_text")
                 ev.add_source(f"Attachment devis_garage.pdf of {claim_id} (claims system, untrusted content)")
@@ -106,13 +121,13 @@ async def gather(claim_id: str, claims: ClientFactory, warehouse: ClientFactory)
 
     async with warehouse() as w:
         try:
-            ev.history = _rows(await w.call_tool("get-claim-history", {"policy_id": claim["policy_id"]}))
+            ev.history = _rows(await _call(w, "warehouse", "get-claim-history", {"policy_id": claim["policy_id"]}))
             ev.tool_calls.append("warehouse.get-claim-history")
             ev.add_source(f"Claim history of {claim['policy_id']} (data warehouse)")
         except ToolError as e:
             ev.errors.append(f"history: {e}")
         try:
-            rows = _rows(await w.call_tool("get-fraud-signals", {"claim_id": claim_id}))
+            rows = _rows(await _call(w, "warehouse", "get-fraud-signals", {"claim_id": claim_id}))
             ev.fraud = rows[0] if rows else None
             ev.tool_calls.append("warehouse.get-fraud-signals")
             ev.add_source(f"Fraud signals of {claim_id} (data warehouse, BI score)")
@@ -120,7 +135,7 @@ async def gather(claim_id: str, claims: ClientFactory, warehouse: ClientFactory)
             ev.errors.append(f"fraud: {e}")
         if ev.garage:
             try:
-                rows = _rows(await w.call_tool("get-repair-benchmark",
+                rows = _rows(await _call(w, "warehouse", "get-repair-benchmark",
                                                {"loss_type": claim["legacy_loss_type"], "city": ev.garage["city"]}))
                 ev.benchmark = rows[0] if rows else None
                 ev.tool_calls.append("warehouse.get-repair-benchmark")

@@ -1,6 +1,6 @@
 [project]
 name = "claimpilot-agent"
-version = "0.2.0"
+version = "0.3.0"
 description = "Stage 3 (Build) of the ClaimPilot FDE showcase: claims-triage copilot (MCP + rules + Claude via LiteLLM + guardrails)"
 requires-python = ">=3.12"
 dependencies = [
@@ -10,6 +10,9 @@ dependencies = [
   "openai>=1.40",
   "markdown>=3.6",
   "pydantic>=2.7",
+  "opentelemetry-api>=1.25",
+  "opentelemetry-sdk>=1.25",
+  "opentelemetry-exporter-otlp-proto-http>=1.25",
 ]
 
 [project.optional-dependencies]

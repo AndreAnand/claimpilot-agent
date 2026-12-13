@@ -55,7 +55,10 @@ def validate(note: str, d: Decision, ev: Evidence) -> GuardResult:
 def finalise(note: str, d: Decision, ev: Evidence, audit: dict) -> str:
     """Append the sections owned by code: security alerts, data warnings, sources, audit line."""
     out = [note.rstrip(), "", "## Security alerts", ""]
-    out += [f"- ⚠️ {a}" for a in d.security_alerts] or ["- None detected."]
+    out += [f"- ⚠️ {a}" for a in d.security_alerts]
+    out += [f"- ℹ️ {n}" for n in d.document_notices]
+    if not d.security_alerts and not d.document_notices:
+        out += ["- None detected."]
     if d.data_warnings:
         out += ["", "## Data warnings", ""] + [f"- {w}" for w in d.data_warnings]
     out += ["", "## Sources", ""] + [f"- [{s.id}] {s.label}" for s in ev.sources]

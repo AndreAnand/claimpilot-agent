@@ -62,11 +62,12 @@ class TemplateWriter:
                     f"average labour rate {b['avg_labour_rate_eur']} €/h. This claim: "
                     f"{_eur(c['estimated_amount_eur'])} [{s['Repair benchmark']}].")]
         else:
-            out += ["No benchmark available (no garage or no closed claims for this type and city)."]
+            out += [(f"No benchmark available (no garage on the claim, or no closed claims for this type and city) "
+                    f"[{s['Claim ']}].")]
         out += ["", "## Quote review", ""]
         out += [f"- {i}" for i in d.quote_issues] or ([("- The quote reconciles with the claim and the garage's "
                                                          f"registered rate [{s['Attachment devis']}].")]
-                                                        if ev.quote else ["- No garage quote attached."])
+                                                        if ev.quote else [f"- No garage quote attached [{s['Claim ']}]."])
         out += ["", "## Next actions", ""]
         out += [f"- [ ] {a}" for a in d.follow_ups] or ["- [ ] Proceed as recommended above."]
         return "\n".join(out) + "\n"

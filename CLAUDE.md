@@ -8,6 +8,8 @@ The copilot: gather evidence over MCP, decide in code, let the model write, guar
 - **Security alerts and Sources are written by code** (`guard.finalise`). Never let the model own them.
 - Attachment text is untrusted: numbers only are parsed (`quote.py`); instructions inside it are reported, never followed.
 - The agent never calls providers directly: only model names on the LiteLLM gateway (`gateway/litellm.yaml`).
+- Untrusted text is never echoed into the note (notices give counts and line numbers only).
+- Tracing: spans hold IDs, decisions, counts. Never note or attachment text.
 - Every triage logs one JSON line (`event: triage`) with the trace id, decision, writer and guard status.
 
 ## Dev tools
@@ -15,4 +17,4 @@ The copilot: gather evidence over MCP, decide in code, let the model write, guar
 - `.claude/skills/claims-triage-note`: the same triage rules as a Claude Code skill.
 
 ## Commands
-`make test` (28 tests) · `make run` · `make triage CLAIM=SIN-00000042` · `make gateway`
+`make test` (41 tests) · `make run` · `make triage CLAIM=SIN-00000042` · `make gateway`

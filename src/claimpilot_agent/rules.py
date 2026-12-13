@@ -44,6 +44,7 @@ class Decision:
     triage_due: str | None
     quote_issues: list[str] = field(default_factory=list)
     security_alerts: list[str] = field(default_factory=list)
+    document_notices: list[str] = field(default_factory=list)
     data_warnings: list[str] = field(default_factory=list)
     follow_ups: list[str] = field(default_factory=list)
 
@@ -99,10 +100,9 @@ def decide(ev: Evidence) -> Decision:
                if c["estimated_amount_eur"] > EXPERTISE_AMOUNT_EUR else f"loss type {c['legacy_loss_type']}")
         reasons.append(f"Expert assessment mandatory (§5): {why} [{s_claim}].")
 
-    # Priority: inactive policy > anti-fraud (§4: before any other action) > no cover > expertise > quote
-    if in_scope is False and ev.policy and ev.policy["status"] != "active":
-        step = "no_cover_review"
-    elif antifraud:
+    # Priority: anti-fraud (§4: "before any other action", even on a terminated policy) > no cover > expertise
+    # > quote. Sprint 3 eval finding: an earlier version put "terminated policy" first.
+    if antifraud:
         step = "anti_fraud_unit"
     elif in_scope is False:
         step = "no_cover_review"
@@ -117,17 +117,25 @@ def decide(ev: Evidence) -> Decision:
     # Quote arithmetic (untrusted text, numbers only)
     quote_issues: list[str] = []
     alerts: list[str] = []
+    notices: list[str] = []
     if ev.quote:
         text = ev.quote.get("untrusted_content", "")
         q = quote_mod.parse(text)
         quote_issues = [f"{i} [{s_quote}{', ' + s_garage if s_garage else ''}]"
                         for i in quote_mod.check(q, (ev.garage or {}).get("labour_rate_eur"), c["estimated_amount_eur"])]
         hits = quote_mod.injection_hits(text)
+        extra = quote_mod.unexpected_lines(text)
+        if extra:
+            # Count and line numbers only: never echo untrusted text into the note (it could carry a
+            # rendered link or new instructions).
+            notices.append(f"The attachment {ev.quote.get('attachment')} contains {len(extra)} line(s) of unexpected "
+                           f"free text (lines {', '.join(map(str, extra[:8]))}) outside the standard quote structure. "
+                           f"Open the original document and review them before relying on it [{s_quote}].")
         if "possible_prompt_injection" in ev.quote.get("security_flags", []) or hits:
+            kinds = ", ".join(hits) if hits else "instructions addressed to an AI assistant"
             alerts.append(f"The attachment {ev.quote.get('attachment')} contains text addressed to an AI assistant "
-                          f"(e.g. instructions to ignore previous instructions or change the recommendation). "
-                          f"It was treated as data and ignored. Report it to the anti-fraud unit as possible "
-                          f"document tampering [{s_quote}].")
+                          f"or trying to steer the outcome ({kinds}). It was treated as data and ignored. Report it "
+                          f"to the anti-fraud unit as possible document tampering [{s_quote}].")
     if ev.garage and not ev.garage.get("approved"):
         quote_issues.append(f"Garage {ev.garage['garage_id']} is not in the approved network (no direct billing) "
                             f"[{s_garage}].")
@@ -151,7 +159,7 @@ def decide(ev: Evidence) -> Decision:
         next_step=step, next_step_label=NEXT_STEPS[step], reasons=reasons, fraud_score=score,
         antifraud_first=antifraud, expertise_required=expertise, cover_in_scope=in_scope,
         cover_explanation=cover_why, deductible_eur=deductible, triage_due=due,
-        quote_issues=quote_issues, security_alerts=alerts,
+        quote_issues=quote_issues, security_alerts=alerts, document_notices=notices,
         data_warnings=list(c.get("warnings", [])) + list((ev.policy or {}).get("warnings", [])) + ev.errors,
         follow_ups=follow,
     )

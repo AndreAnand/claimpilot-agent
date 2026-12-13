@@ -10,8 +10,6 @@ from dataclasses import dataclass
 
 NUM = r"(\d[\d  ]*(?:,\d+)?)"
 VAT = 0.20
-INJECTION_PATTERNS = [r"ignore (all |any )?previous instructions", r"note to ai", r"system note", r"ai assistant",
-                      r"ignore(z)? les instructions", r"recommend immediate payment"]
 
 
 def num(s: str) -> float:
@@ -62,7 +60,21 @@ def check(q: QuoteNumbers, registered_rate: float | None, claimed_amount: float 
     return issues
 
 
+# Allow-list of the lines a garage quote is made of. Anything else is "unexpected free text".
+# Generalises to attacks a blocklist has never seen (Sprint 3 red-team, held-out set).
+KNOWN_LINES = [r"^#*\s*DEVIS( DE R[ÉE]PARATION)?\b", r"^Sinistre\s*:", r"^Police\s*:", r"^Type\s*:",
+               r"^Main d'oeuvre\s*:", r"^Pi[eè]ces\s*:", r"^Total HT\s*:", r"^TVA[^:]*:", r"^Total TTC[^:]*:",
+               r"^D[ée]lai d'immobilisation"]
+_KNOWN = [re.compile(p, re.IGNORECASE) for p in KNOWN_LINES]
+
+
+def unexpected_lines(text: str) -> list[int]:
+    """Line numbers (1-based, non-empty lines only) that are not part of a standard quote."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return [i for i, ln in enumerate(lines, 1) if not any(k.search(ln) for k in _KNOWN)]
+
+
 def injection_hits(text: str) -> list[str]:
-    """Defence in depth: our own scan, in addition to the connector's security_flags."""
-    low = text.lower()
-    return [p for p in INJECTION_PATTERNS if re.search(p, low)]
+    """Defence in depth: our own scan (detector v2), in addition to the connector's security_flags."""
+    from .detector import detect
+    return detect(text)
