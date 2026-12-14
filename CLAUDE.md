@@ -11,6 +11,7 @@ The copilot: gather evidence over MCP, decide in code, let the model write, guar
 - Untrusted text is never echoed into the note (notices give counts and line numbers only).
 - Tracing: spans hold IDs, decisions, counts. Never note or attachment text.
 - **Never block the event loop.** The model client is synchronous: it runs in a worker thread (`asyncio.to_thread`), so health probes keep answering while the gateway is slow or down (gateway-down game day).
+- **One deadline for the model call** (`LLM_TIMEOUT_S`, default 20 s, retries included). Past it, the template writes the note: a hung gateway must never hold a handler (hung-gateway game day).
 - Every triage logs one JSON line (`event: triage`) with the trace id, decision, writer and guard status.
 
 ## Dev tools
@@ -18,4 +19,4 @@ The copilot: gather evidence over MCP, decide in code, let the model write, guar
 - `.claude/skills/claims-triage-note`: the same triage rules as a Claude Code skill.
 
 ## Commands
-`make test` (42 tests) · `make run` · `make triage CLAIM=SIN-00000042` · `make gateway`
+`make test` (43 tests) · `make run` · `make triage CLAIM=SIN-00000042` · `make gateway`
