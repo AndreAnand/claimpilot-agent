@@ -16,7 +16,9 @@ class Settings:
     llm_base_url: str = field(default_factory=lambda: os.getenv("LLM_BASE_URL", "http://localhost:4000"))
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", "sk-local-only"))
     llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "triage-writer"))
-    llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "90")))
+    # Hard deadline for the model's note, as the handler experiences it (retries included). Past it, the
+    # template writes the note. 20 s: set by the hung-gateway game day (docs/gamedays in the hub).
+    llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "20")))
     skill_path: Path = field(default_factory=lambda: Path(os.getenv(
         "SKILL_PATH", Path(__file__).resolve().parents[2] / "skills" / "claims-triage-note" / "SKILL.md")))
 

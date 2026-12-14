@@ -281,3 +281,28 @@ async def test_model_call_does_not_block_the_event_loop(factories):
     gaps = [b - a for a, b in itertools.pairwise(ticks)]
     assert r["guard"]["status"] == "fallback" and r["guard"]["issues"][0].startswith("writer error")
     assert max(gaps) < 0.3, f"event loop blocked for {max(gaps):.2f} s"
+
+
+class _HungGatewayWriter:
+    """A gateway that accepts the connection and never answers (hung-gateway game day, 2026-12-14)."""
+
+    name = "llm:hung"
+
+    def write(self, ev, d):
+        import time
+
+        time.sleep(3.0)
+        return "never used"
+
+
+async def test_hung_gateway_falls_back_at_the_deadline(factories):
+    """The handler waits at most llm_timeout_s, whatever the client's own timeout and retries do."""
+    import time
+
+    t0 = time.perf_counter()
+    r = await triage("SIN-00000042", Settings(llm_timeout_s=0.5), writer=_HungGatewayWriter(), factories=factories)
+    elapsed = time.perf_counter() - t0
+    assert r["guard"]["status"] == "fallback"
+    assert "no answer from the model within 0.5 s" in r["guard"]["issues"][0]
+    assert r["decision"]["next_step"] == "anti_fraud_unit"
+    assert elapsed < 2.0, f"handler waited {elapsed:.1f} s"

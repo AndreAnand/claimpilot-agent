@@ -58,7 +58,12 @@ async def triage(claim_id: str, s: Settings, writer: Writer | None = None, facto
             try:
                 # The model client blocks while it waits (and retries). Run it in a worker thread so the server
                 # keeps answering health probes and other handlers: found by the gateway-down game day.
-                draft = await asyncio.to_thread(writer.write, ev, decision)
+                try:
+                    # One deadline for the whole call, retries included: a hung gateway costs the handler
+                    # at most llm_timeout_s, then the template writes the note (hung-gateway game day).
+                    draft = await asyncio.wait_for(asyncio.to_thread(writer.write, ev, decision), s.llm_timeout_s)
+                except TimeoutError:
+                    raise TimeoutError(f"no answer from the model within {s.llm_timeout_s:g} s") from None
                 usage = getattr(writer, "last_usage", {}) or {}
                 for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
                     if k in usage:
