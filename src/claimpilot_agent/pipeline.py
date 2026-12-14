@@ -1,6 +1,7 @@
 """Triage pipeline: gather (MCP) -> decide (code) -> write (LLM or template) -> guard -> finalise."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import sys
@@ -55,7 +56,9 @@ async def triage(claim_id: str, s: Settings, writer: Writer | None = None, facto
         guard_status, issues, writer_used = "passed", [], writer.name
         with span("write", "LLM" if writer.name != "template" else "CHAIN", writer=writer.name) as sp:
             try:
-                draft = writer.write(ev, decision)
+                # The model client blocks while it waits (and retries). Run it in a worker thread so the server
+                # keeps answering health probes and other handlers: found by the gateway-down game day.
+                draft = await asyncio.to_thread(writer.write, ev, decision)
                 usage = getattr(writer, "last_usage", {}) or {}
                 for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
                     if k in usage:

@@ -237,3 +237,47 @@ def test_allowlist_quiet_on_standard_quote():
     from claimpilot_agent.quote import unexpected_lines
     assert unexpected_lines("DEVIS DE RÉPARATION - GAR-011\n\nSinistre : SIN-1\n" + NORMAL_QUOTE +
                             "\nDélai d'immobilisation estimé : 2 jours ouvrés.") == []
+
+
+class _SlowDeadGatewayWriter:
+    """A gateway that takes a while to fail, like a dead LiteLLM behind retries (game day, 2026-12-14)."""
+
+    name = "llm:slow-dead"
+
+    def write(self, ev, d):
+        import time
+
+        time.sleep(1.0)
+        raise ConnectionError("gateway unreachable")
+
+
+async def test_model_call_does_not_block_the_event_loop(factories):
+    """While the writer waits on the gateway, other requests (health probes) must still be served.
+
+    Found by the gateway-down game day: the blocking call froze the server, the liveness probe timed out
+    and Kubernetes restarted the agent mid-triage.
+    """
+    import asyncio
+    import itertools
+    import time
+
+    ticks: list[float] = []
+    done = asyncio.Event()
+
+    async def heartbeat():
+        while True:
+            ticks.append(time.perf_counter())
+            if done.is_set():
+                return
+            await asyncio.sleep(0.05)
+
+    async def run():
+        try:
+            return await triage("SIN-00000042", S, writer=_SlowDeadGatewayWriter(), factories=factories)
+        finally:
+            done.set()
+
+    r, _ = await asyncio.gather(run(), heartbeat())
+    gaps = [b - a for a, b in itertools.pairwise(ticks)]
+    assert r["guard"]["status"] == "fallback" and r["guard"]["issues"][0].startswith("writer error")
+    assert max(gaps) < 0.3, f"event loop blocked for {max(gaps):.2f} s"
