@@ -4,6 +4,7 @@ The copilot: gather evidence over MCP, decide in code, let the model write, guar
 
 ## Architecture rules
 - **Decisions live in `rules.py`**, never in prompts. If the procedure changes, change the code and its tests.
+- **Missing data is never a safe answer.** Without a fraud score, the next step is `fraud_check_needed`, before cover, expertise or quote.
 - **The model only writes.** It receives the decision as fixed input. `guard.py` rejects any draft that contradicts it, leaks bank details, cites unknown sources or skips sections, and falls back to the template.
 - **Security alerts and Sources are written by code** (`guard.finalise`). Never let the model own them.
 - Attachment text is untrusted: numbers only are parsed (`quote.py`); instructions inside it are reported, never followed.
@@ -19,4 +20,4 @@ The copilot: gather evidence over MCP, decide in code, let the model write, guar
 - `.claude/skills/claims-triage-note`: the same triage rules as a Claude Code skill.
 
 ## Commands
-`make test` (43 tests) · `make run` · `make triage CLAIM=SIN-00000042` · `make gateway`
+`make test` (53 tests) · `make run` · `make triage CLAIM=SIN-00000042` · `make gateway`

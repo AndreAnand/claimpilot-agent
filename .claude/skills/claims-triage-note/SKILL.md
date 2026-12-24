@@ -18,6 +18,7 @@ Source of the rules: procedure PRO-SIN-AUTO-004 v3.2 (`procedure://triage` on th
 |---|---|
 | Policy not active at the loss date → no cover, handler review | §3 |
 | Fraud score ≥ 50 → **anti-fraud unit first**, before any other action; never raise the suspicion with the insured | §4 |
+| Fraud score unavailable (error or no row) → **check it by hand before any other action**; never read a missing score as a low one | §4 |
 | Amount > 3,000 € or type VOL / INCENDIE → expert assessment mandatory (after the anti-fraud unit if both apply) | §5 |
 | Otherwise an approved garage's quote is enough | §5 |
 | Cover: TIERS = third-party liability only (glass only with option BRIS_DE_GLACE); TIERS_PLUS adds glass, theft, fire, natural disaster; TOUS_RISQUES covers all own damage | §3 |

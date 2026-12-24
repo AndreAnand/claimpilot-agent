@@ -23,6 +23,7 @@ OWN_DAMAGE_BY_FORMULA = {     # §3: which legacy loss types are covered for the
 
 NEXT_STEPS = {
     "anti_fraud_unit": "Send to the anti-fraud unit",
+    "fraud_check_needed": "Check the fraud score by hand before any other action",
     "no_cover_review": "Handler review: cover does not apply",
     "expert_assessment": "Order an expert assessment",
     "approved_garage_quote": "Settle on the approved garage's quote (handler validates)",
@@ -100,10 +101,14 @@ def decide(ev: Evidence) -> Decision:
                if c["estimated_amount_eur"] > EXPERTISE_AMOUNT_EUR else f"loss type {c['legacy_loss_type']}")
         reasons.append(f"Expert assessment mandatory (§5): {why} [{s_claim}].")
 
-    # Priority: anti-fraud (§4: "before any other action", even on a terminated policy) > no cover > expertise
-    # > quote. Sprint 3 eval finding: an earlier version put "terminated policy" first.
+    # Priority: anti-fraud (§4: "before any other action", even on a terminated policy) > score unavailable
+    # > no cover > expertise > quote. A missing score is not a low score: no other step is safe without it.
+    # Sprint 3 eval finding: an earlier version put "terminated policy" first.
     if antifraud:
         step = "anti_fraud_unit"
+    elif score is None:
+        step = "fraud_check_needed"
+        reasons.append(f"The fraud score is unavailable, so the anti-fraud rule (§4) could not be applied [{s_claim}].")
     elif in_scope is False:
         step = "no_cover_review"
         reasons.append(f"{cover_why} [{ev.source_id('Policy ')}]")
@@ -147,6 +152,10 @@ def decide(ev: Evidence) -> Decision:
         pass
 
     follow = []
+    if score is None:
+        follow.append(f"Look up the fraud score in the BI dashboard. A score of {FRAUD_THRESHOLD} or more goes to the "
+                      f"anti-fraud unit before any other action (§4). Otherwise, triage the claim by hand, or run it "
+                      f"again once the score is available.")
     if antifraud and expertise:
         follow.append("If the anti-fraud unit clears the file: order the expert assessment (§5).")
     if quote_issues:
@@ -160,6 +169,7 @@ def decide(ev: Evidence) -> Decision:
         antifraud_first=antifraud, expertise_required=expertise, cover_in_scope=in_scope,
         cover_explanation=cover_why, deductible_eur=deductible, triage_due=due,
         quote_issues=quote_issues, security_alerts=alerts, document_notices=notices,
-        data_warnings=list(c.get("warnings", [])) + list((ev.policy or {}).get("warnings", [])) + ev.errors,
+        data_warnings=list(c.get("warnings", [])) + list((ev.policy or {}).get("warnings", [])) + ev.errors
+        + (["fraud score unavailable: the anti-fraud rule was not applied"] if score is None else []),
         follow_ups=follow,
     )
