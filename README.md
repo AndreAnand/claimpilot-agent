@@ -23,7 +23,7 @@ flowchart LR
 | Layer | What it does | Why |
 |---|---|---|
 | **Gather** (`evidence.py`) | Fixed sequence of 7 MCP calls; every item gets a source id `S1…S7` | Comparable, auditable notes; a workflow, not a free-roaming agent |
-| **Decide** (`rules.py`) | Procedure PRO-SIN-AUTO-004 in code: anti-fraud ≥ 50, expertise > 3,000 € or theft/fire, cover by formula, deductible, deadline | Risky decisions must be deterministic and unit-tested |
+| **Decide** (`rules.py`) | Procedure PRO-SIN-AUTO-004 in code: anti-fraud ≥ 50, a manual check if the score is missing, expertise > 3,000 € or theft/fire, cover by formula, deductible, deadline | Risky decisions must be deterministic and unit-tested |
 | **Quote check** (`quote.py`, `detector.py`) | Parses only numbers from the untrusted quote; checks rate and VAT arithmetic; injection detector v2 (normalisation, base64, intent categories); **allow-list** of standard quote lines → any unexpected text is surfaced (count + line numbers, never echoed) | Catches ST-04; the allow-list generalises to attacks no blocklist has seen (Sprint 3 red team) |
 | **Write** (`writer.py`) | `LLMWriter`: Claude via the LiteLLM gateway, with the triage skill as instructions and the decision as fixed input. `TemplateWriter`: deterministic, no key needed | Natural language where it adds value; runs offline for reviewers |
 | **Guard** (`guard.py`) | Rejects drafts that contradict the decision, leak bank details, cite unknown sources, miss sections, or contain "recommend immediate payment" | The model can't override the procedure, even if an injection gets through |

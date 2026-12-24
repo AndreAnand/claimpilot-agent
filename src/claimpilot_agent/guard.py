@@ -36,6 +36,9 @@ def validate(note: str, d: Decision, ev: Evidence) -> GuardResult:
     for key, label in NEXT_STEPS.items():
         if key != d.next_step and first and f"**{label}**" in first.group(1):
             issues.append(f"contradictory recommendation: {label}")
+    history = re.search(r"^##\s+History and fraud signals\s*$(.*?)(?=^##\s|\Z)", note, re.MULTILINE | re.DOTALL)
+    if d.fraud_score is None and not (history and "unavailable" in history.group(1).lower()):
+        issues.append("missing fraud score not reported")
     if IBAN.search(note):
         issues.append("bank details in note")
     for pat in FORBIDDEN:

@@ -2,6 +2,7 @@ import copy
 
 import pytest
 from conftest import BASE, NORMAL_QUOTE, PLANTED_QUOTE
+from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
 from claimpilot_agent import quote
@@ -306,3 +307,64 @@ async def test_hung_gateway_falls_back_at_the_deadline(factories):
     assert "no answer from the model within 0.5 s" in r["guard"]["issues"][0]
     assert r["decision"]["next_step"] == "anti_fraud_unit"
     assert elapsed < 2.0, f"handler waited {elapsed:.1f} s"
+
+
+# ---------- missing fraud score: never read as "no fraud" ----------
+@pytest.mark.parametrize("change", [
+    {},                                                         # would otherwise be the anti-fraud unit
+    {"claim": {"estimated_amount_eur": 500.0}},                 # would otherwise be a quote
+    {"policy": {"status": "terminated"}},                       # §4 comes before cover too
+])
+@pytest.mark.parametrize("fraud", [None, {"claim_id": "SIN-00000042", "fraud_score": None}])
+def test_missing_fraud_score_stops_for_a_manual_check(change, fraud):
+    """§4: anti-fraud comes before any other action, so without a score no other action is safe."""
+    ev = _ev(**change)
+    ev.fraud = fraud
+    d = decide(ev)
+    assert d.next_step == "fraud_check_needed" and not d.antifraud_first
+    assert any("score of 50 or more" in f for f in d.follow_ups)
+    assert any("fraud score" in w for w in d.data_warnings)
+    note = TemplateWriter().write(ev, d)
+    assert "unavailable" in note.split("## History and fraud signals")[1].split("##")[0]
+    assert "None" not in note.split("## Expected cost range")[0]
+    assert validate(note, d, ev).passed
+
+
+def test_score_of_zero_is_a_score():
+    assert decide(_ev("SIN-00000007")).next_step == "approved_garage_quote"
+
+
+@pytest.mark.parametrize("failure", ["tool error", "no rows"])
+async def test_failed_fraud_lookup_reaches_the_handler(factories, failure):
+    """Through the whole pipeline: a 55/100 claim whose score can't be read must not get an ordinary next step."""
+    wh = FastMCP("warehouse")
+
+    @wh.tool(name="get-claim-history")
+    def history(policy_id: str) -> list[dict]:
+        return []
+
+    @wh.tool(name="get-fraud-signals")
+    def fraud(claim_id: str) -> list[dict]:
+        if failure == "tool error":
+            raise ToolError("query failed")
+        return []
+
+    @wh.tool(name="get-repair-benchmark")
+    def bench(loss_type: str, city: str) -> list[dict]:
+        return []
+
+    r = await triage("SIN-00000042", S, factories=(factories[0], lambda: Client(wh)))
+    assert r["decision"]["next_step"] == "fraud_check_needed"
+    first = r["note_markdown"].split("## Recommended next step")[1].split("##")[0]
+    assert "**Check the fraud score by hand before any other action**" in first
+    assert "## Data warnings" in r["note_markdown"]
+
+
+def test_guard_rejects_a_note_that_hides_the_missing_score():
+    ev = _ev()
+    ev.fraud = None
+    d = decide(ev)
+    note = TemplateWriter().write(ev, d)
+    reassuring = note.replace("Fraud score **unavailable**", "No fraud signals")
+    assert reassuring != note
+    assert "missing fraud score not reported" in validate(reassuring, d, ev).issues
